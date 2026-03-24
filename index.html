@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ဖူးငုံ အဆောင်စီမံခန့်ခွဲမှု</title>
+    <style>
+        :root { --primary: #3498db; --success: #2ecc71; --danger: #e74c3c; --warning: #f1c40f; }
+        body { font-family: 'Pyidaungsu', sans-serif; background-color: #f8f9fa; margin: 0; padding: 20px; }
+        h1 { text-align: center; color: #2c3e50; }
+        .container { display: flex; flex-wrap: wrap; justify-content: center; gap: 25px; margin-top: 20px; }
+        .building { background: white; border-radius: 15px; box-shadow: 0 5px 15px rgba(0,0,0,0.08); width: 380px; padding: 20px; border-top: 6px solid var(--primary); }
+        .building h2 { text-align: center; color: #34495e; background: #f1f3f5; padding: 10px; border-radius: 10px; margin-top: 0; }
+        .floor-label { font-weight: bold; margin: 20px 0 10px; color: #95a5a6; display: flex; align-items: center; }
+        .floor-label::after { content: ""; flex: 1; height: 1px; background: #eee; margin-left: 10px; }
+        .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+        
+        .room { 
+            min-height: 80px; display: flex; flex-direction: column; align-items: center; justify-content: center; 
+            border-radius: 10px; cursor: pointer; border: 1px solid #ddd; transition: 0.2s; padding: 5px;
+        }
+        .room:hover { transform: translateY(-3px); box-shadow: 0 4px 8px rgba(0,0,0,0.1); }
+        .room-no { font-weight: bold; font-size: 1.1rem; margin-bottom: 5px; }
+        .resident-names { font-size: 0.75rem; text-align: center; line-height: 1.2; }
+        
+        /* အရောင်များ */
+        .vacant { background-color: var(--success); color: white; }
+        .half-full { background-color: var(--warning); color: #333; }
+        .occupied { background-color: var(--danger); color: white; }
+
+        /* Modal (Pop-up) Style */
+        #modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); align-items: center; justify-content: center; z-index: 100; }
+        .modal-content { background: white; padding: 25px; border-radius: 15px; width: 90%; max-width: 400px; }
+        .input-group { margin-bottom: 15px; border-bottom: 1px solid #eee; padding-bottom: 10px; }
+        .input-group label { display: block; font-weight: bold; color: var(--primary); margin-bottom: 8px; }
+        input { width: 95%; padding: 8px; margin-bottom: 5px; border: 1px solid #ddd; border-radius: 5px; }
+        .btn-row { display: flex; gap: 10px; margin-top: 20px; }
+        button { flex: 1; padding: 10px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; }
+        .save-btn { background: var(--primary); color: white; }
+        .clear-btn { background: #95a5a6; color: white; }
+    </style>
+</head>
+<body>
+
+<h1>ဖူးငုံ အဆောင်စီမံခန့်ခွဲမှုစနစ်</h1>
+
+<div class="container">
+    <div id="building-R" class="building"><h2>အရှေ့ဘက် (ရ)</h2></div>
+    <div id="building-M" class="building" style="border-top-color: #9b59b6;"><h2>မြောက်ဘက် (မ)</h2></div>
+    <div id="building-N" class="building" style="border-top-color: #e67e22;"><h2>အနောက်ဘက် (န)</h2></div>
+</div>
+
+<div id="modal">
+    <div class="modal-content">
+        <h3 id="modal-title">အခန်း စာရင်းသွင်းရန်</h3>
+        <div class="input-group">
+            <label>နေထိုင်သူ (၁)</label>
+            <input type="text" id="name1" placeholder="အမည်">
+            <input type="text" id="nrc1" placeholder="မှတ်ပုံတင်">
+            <input type="text" id="phone1" placeholder="ဖုန်းနံပါတ်">
+        </div>
+        <div class="input-group">
+            <label>နေထိုင်သူ (၂)</label>
+            <input type="text" id="name2" placeholder="အမည်">
+            <input type="text" id="nrc2" placeholder="မှတ်ပုံတင်">
+            <input type="text" id="phone2" placeholder="ဖုန်းနံပါတ်">
+        </div>
+        <div class="btn-row">
+            <button class="save-btn" onclick="saveData()">သိမ်းဆည်းမည်</button>
+            <button class="clear-btn" onclick="closeModal()">ပိတ်မည်</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let currentRoom = null;
+    const bData = { 'R': 'ရ', 'M': 'မ', 'N': 'န' };
+
+    // အဆောင်များ တည်ဆောက်ခြင်း
+    Object.keys(bData).forEach(key => {
+        const b = document.getElementById(`building-${key}`);
+        b.innerHTML += '<div class="floor-label">အပေါ်ထပ်</div><div class="grid" id="'+key+'-U"></div>';
+        b.innerHTML += '<div class="floor-label">အောက်ထပ်</div><div class="grid" id="'+key+'-L"></div>';
+        
+        for(let i=7; i<=12; i++) createRoom(document.getElementById(key+'-U'), `${bData[key]}-${i.toString().padStart(2,'0')}`);
+        for(let i=1; i<=6; i++) createRoom(document.getElementById(key+'-L'), `${bData[key]}-${i.toString().padStart(2,'0')}`);
+    });
+
+    function createRoom(parent, num) {
+        const div = document.createElement('div');
+        div.className = 'room vacant';
+        div.id = 'room-' + num;
+        div.innerHTML = `<div class="room-no">${num}</div><div class="resident-names">လွတ်သည်</div>`;
+        div.onclick = () => openModal(div, num);
+        parent.appendChild(div);
+    }
+
+    function openModal(el, num) {
+        currentRoom = el;
+        document.getElementById('modal-title').innerText = "အခန်း " + num + " စာရင်းသွင်းရန်";
+        document.getElementById('modal').style.display = 'flex';
+    }
+
+    function closeModal() { document.getElementById('modal').style.display = 'none'; }
+
+    function saveData() {
+        const n1 = document.getElementById('name1').value;
+        const n2 = document.getElementById('name2').value;
+        const roomNo = currentRoom.querySelector('.room-no').innerText;
+
+        if (!n1 && !n2) {
+            currentRoom.className = 'room vacant';
+            currentRoom.querySelector('.resident-names').innerHTML = 'လွတ်သည်';
+        } else if (n1 && n2) {
+            currentRoom.className = 'room occupied';
+            currentRoom.querySelector('.resident-names').innerHTML = `${n1}<br>${n2}`;
+        } else {
+            currentRoom.className = 'room half-full';
+            currentRoom.querySelector('.resident-names').innerHTML = `${n1 || n2}<br>(၁ ယောက်လွတ်)`;
+        }
+        closeModal();
+    }
+</script>
+
+</body>
+</html>
